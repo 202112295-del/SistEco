@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {caseGuide,rateSentence,terms} from '../public/learning.js';
+import {cases,exercises,rate} from '../public/presets.js';
+test('Casos 5 y 6: dirección según duración del período',()=>{const c5=caseGuide(cases[4][2].rate,cases[4][2].target);assert.equal(c5.number,5);assert.equal(c5.direction,'right');assert.match(c5.text,/pequeño a grande/);const c6=caseGuide(cases[5][2].rate,cases[5][2].target);assert.equal(c6.number,6);assert.equal(c6.direction,'left');assert.match(c6.text,/grande a pequeño/);assert.equal(caseGuide(rate(2,1,1,'efectiva'),1).direction,'equal');});
+test('La lectura distingue período nominal, capitalización y continua',()=>{assert.equal(rateSentence({...rate(12,12,3),word:'convertible'}),'Interés nominal anual del 12 %, convertible trimestralmente.');assert.match(rateSentence({...rate(24,12,1,'continua'),word:'compuesto'}),/compuesto continuamente/);assert.equal(rateSentence(rate(2,1,1,'efectiva')),'Tasa efectiva mensual del 2 %.');});
+test('Banco con los cuatro términos, conservando los 57 apartados',()=>{assert.equal(exercises.length,57);for(const word of terms)assert.ok(exercises.some(e=>e.statement.includes(word)),word);assert.ok(exercises.every(e=>e.statement));});
