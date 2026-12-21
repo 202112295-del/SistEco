@@ -1,0 +1,16 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtemp,rm} from 'node:fs/promises';import {fileURLToPath} from 'node:url';import path from 'node:path';import {once} from 'node:events';
+const root=fileURLToPath(new URL('..',import.meta.url));
+async function start(db){const child=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'0',DB_PATH:db},stdio:['ignore','pipe','pipe']});let stdout='';const url=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{child.kill();reject(Error('El servidor no arrancó.'));},5000);child.once('error',reject);child.stdout.on('data',chunk=>{stdout+=chunk;const match=stdout.match(/http:\/\/localhost:\d+/);if(match){clearTimeout(timeout);resolve(match[0]);}});child.once('exit',code=>{clearTimeout(timeout);reject(Error('Salida inesperada '+code));});});return{child,url};}
+async function stop(child){if(child.exitCode===null){const done=once(child,'exit');child.kill();await done;}}
+test('API: calcular, guardar en SQLite, reiniciar, recuperar y eliminar',async()=>{const dir=await mkdtemp(path.join(root,'test-db-'));let server;try{const db=path.join(dir,'test.sqlite');server=await start(db);const input={mode:'convert',rate:{kind:'nominal',rate:18,period:12,cap:1},target:12};const send=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ let response=await send(server.url+'/api/calculate',input);assert.equal(response.status,200);assert.ok(Math.abs((await response.json()).value-19.561817146)<1e-6);
+ response=await send(server.url+'/api/history',{name:"Prueba ' SQL <segura>",input});assert.equal(response.status,201);const saved=await response.json();assert.ok(saved.id>0);
+ response=await fetch(server.url+'/api/history');assert.equal((await response.json()).length,1);
+ await stop(server.child);server=await start(db);response=await fetch(server.url+'/api/history');const history=await response.json();assert.equal(history[0].nombre,"Prueba ' SQL <segura>");assert.equal(history[0].entrada.target,12);assert.equal(history[0].resultado.conversion.id,2);assert.equal(history[0].resultado.conversion.formula,'i = (1 + r/m)^m − 1');assert.equal(history[0].resultado.rows.length,0);
+ response=await send(server.url+'/api/calculate',{...input,target:0});assert.equal(response.status,400);
+ response=await fetch(server.url+'/api/history',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://otro-sitio.example'},body:JSON.stringify({input})});assert.equal(response.status,403);
+ response=await fetch(server.url+'/');assert.equal(response.status,200);assert.match(await response.text(),/lang="es"/);
+ for(const file of ['learning.js','rates.js','solution-view.js']){response=await fetch(server.url+'/'+file);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/javascript/);}
+ response=await fetch(server.url+'/server.js');assert.equal(response.status,404);
+ response=await fetch(server.url+'/api/history/'+saved.id,{method:'DELETE'});assert.equal(response.status,200);response=await fetch(server.url+'/api/history');assert.equal((await response.json()).length,0);
+ }finally{if(server)await stop(server.child);await rm(dir,{recursive:true,force:true});}});

@@ -1,0 +1,15 @@
+{
+  "name": "econotasa",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Laboratorio de sistemas económicos en español",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

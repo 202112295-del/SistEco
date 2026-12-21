@@ -1,0 +1,20 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {calculate,equivalent,growth,caseNumber} from '../public/engine.js';import {cases,exercises,rate} from '../public/presets.js';
+const near=(a,b,tolerance=1e-8)=>assert.ok(Math.abs(a-b)<tolerance,`${a} no coincide con ${b}`);
+const eff=(v,p=12)=>rate(v,p,p,'efectiva');
+test('Los seis casos y sus resultados independientes',()=>{const expected=[1.5,19.5618171461534,4.5678375,27.12491503214047,26.82417945625456,1.09788519507223];cases.forEach((c,i)=>{near(calculate(c[2]).value,expected[i],1e-6);assert.equal(caseNumber(c[2].rate,c[2].target),i+1);});});
+test('Cada ejercicio precargado produce resultados finitos',()=>{for(const e of exercises){const r=calculate(e.data);assert.ok(Number.isFinite(r.value),e.id);r.rows.forEach(row=>assert.ok(Number.isFinite(row.value),e.id));}});
+test('Ejemplo de 200 al 8 % trimestral',()=>near(calculate(exercises.find(e=>e.id==='Ejemplos-1').data).value,216.486432));
+test('Efectiva -> mensual -> anual conserva el crecimiento',()=>{const i=equivalent(eff(14),1);near(equivalent(eff(i*100,1),12),.14);});
+test('Nominal trimestral no se confunde con nominal anual',()=>near(equivalent(rate(3,3,3),12),Math.pow(1.03,4)-1));
+test('Flujos equivalentes: invertir fecha focal conserva valor',()=>{const r=eff(10);const rows=[{amount:1000,time:12},{amount:2000,time:24}];const a=calculate({mode:'flows',rate:r,focal:0,flows:rows}).value;const b=calculate({mode:'flows',rate:r,focal:24,flows:rows}).value;near(a*1.21,b);});
+test('Ecuación de cuotas decrecientes se equilibra',()=>{const d=exercises.find(e=>e.id==='Clase-20').data;const r=calculate(d);near(r.rows.reduce((s,x)=>s+x.value,0),0,1e-7);});
+test('Tasas por tramos y descuento inverso',()=>{const s=[{start:0,rate:eff(10,1)},{start:2,rate:eff(20,1)}];near(growth(s,0,3),1.1**2*1.2);near(growth(s,3,0)*growth(s,0,3),1);});
+test('Series a tasa cero',()=>{near(calculate({mode:'annuity',rate:eff(0),solve:'present',present:1,payment:100,count:12,every:1}).value,1200);near(calculate({mode:'annuity',rate:eff(0),solve:'count',present:1200,payment:100,count:1,every:1}).value,12);});
+test('Pagos anticipados equivalen a un período adicional',()=>{const d={mode:'annuity',rate:eff(2,1),solve:'present',present:1,payment:100,count:12,every:1};near(calculate({...d,advance:true}).value,calculate(d).value*1.02);});
+test('Práctica 5: plazo mínimo 72 meses',()=>{const r=calculate(exercises.find(e=>e.id==='Práctica 04-5').data);assert.equal(Math.ceil(r.value),72);});
+test('Práctica 6: depósitos semestrales',()=>near(calculate(exercises.find(e=>e.id==='Práctica 04-6').data).value,9719.44,.01));
+test('Nominal desconocida se verifica sustituyendo en monto',()=>{const d=exercises.find(e=>e.id==='Resueltos-5').data;const r=calculate(d);near(calculate({...d,solve:'future',rate:rate(r.value,12,6)}).value,6888);});
+test('Rechaza entradas inválidas y desbordamientos',()=>{assert.throws(()=>equivalent(eff(-100),12));assert.throws(()=>equivalent(rate(10,1,12),12));assert.throws(()=>calculate({mode:'convert',rate:rate(1e300,12,1,'continua'),target:12}));assert.throws(()=>equivalent(eff(''),12));assert.throws(()=>calculate({mode:'flows',rate:eff(10),solve:'unknown',focal:0,flows:[{amount:1,time:0}]}));});
+
+test('Las palabras de capitalización no cambian la equivalencia ni el caso',()=>{for(const word of ['convertible','acumulable','capitalizable','compuesto']){const r={...rate(18),word};near(equivalent(r,12),0.195618171461534);assert.equal(caseNumber(r,1),1);assert.equal(caseNumber(r,12),2);assert.equal(caseNumber(r,3),3);}});
